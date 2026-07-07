@@ -1,0 +1,19 @@
+---
+# Ansible Galaxy requirements for RHDH Publishing House deployment
+
+collections:
+  # Kubernetes/OpenShift management
+  - name: kubernetes.core
+    version: ">=3.0.0"
+
+  # General utilities
+  - name: community.general
+    version: ">=8.0.0"
+
+  # PostgreSQL management
+  - name: community.postgresql
+    version: ">=3.0.0"
+
+  # Monitoring (Prometheus/Grafana)
+  - name: community.grafana
+    version: ">=1.6.0"

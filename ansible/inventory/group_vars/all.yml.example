@@ -1,0 +1,93 @@
+---
+# RHDH Publishing House deployment configuration
+# Copy this file to all.yml and customize for your environment
+
+# OpenShift/Kubernetes Configuration
+namespace: backstage
+openshift_cluster_url: https://api.cluster.example.com:6443
+
+# PostgreSQL Configuration
+postgres_storage_size: 50Gi
+postgres_replicas: 2
+postgres_version: 15
+postgres_backup_enabled: true
+postgres_backup_storage: 50Gi
+
+# SonataFlow Platform Configuration
+sonataflow_platform_image: quay.io/kiegroup/kogito-swf-platform:latest
+sonataflow_devmode_enabled: false
+sonataflow_build_cache_enabled: true
+
+# Data Index Configuration
+data_index_replicas: 2
+data_index_graphql_ui_enabled: true
+
+# RHDH Configuration
+rhdh_image: quay.io/rhdh/rhdh-hub-rhel9:1.2-latest
+rhdh_replicas: 2
+rhdh_route: backstage.apps.cluster.example.com
+
+# Integration Services Configuration
+
+# Jira
+jira_enabled: true
+jira_url: https://issues.redhat.com
+jira_project_key: RHDPCD
+jira_token: "{{ vault_jira_token }}"  # Defined in vault.yml
+
+# RCARS (Red Hat Content Artifact Repository Search)
+rcars_enabled: true
+rcars_url: https://rcars.internal.example.com
+rcars_api_key: "{{ vault_rcars_api_key }}"
+
+# GitHub
+github_enabled: true
+github_app_id: 12345
+github_app_installation_id: 67890
+github_app_private_key: "{{ vault_github_private_key }}"
+github_org: rhpds
+
+# LiteLLM (AI Gateway)
+litellm_enabled: true
+litellm_url: https://litellm.example.com
+litellm_api_keys:
+  openai: "{{ vault_openai_key }}"
+  anthropic: "{{ vault_anthropic_key }}"
+
+# MCP Skills Server
+deploy_skills: false  # Set to true to deploy skills server in cluster
+skills_image: quay.io/rhpds/publishing-house-skills:latest
+
+# RHDH Plugin
+plugin_image: quay.io/rhpds/publishing-dashboard:latest
+
+# Service Images
+jira_sync_image: quay.io/rhpds/jira-sync:latest
+rcars_client_image: quay.io/rhpds/rcars-client:latest
+github_ops_image: quay.io/rhpds/github-ops:latest
+
+# Monitoring
+deploy_monitoring: true
+prometheus_retention: 30d
+prometheus_storage_size: 50Gi
+grafana_admin_password: "{{ vault_grafana_password }}"
+
+# Security
+network_policies_enabled: true
+rbac_enabled: true
+sealed_secrets_enabled: true
+
+# Resource Limits
+resource_limits:
+  sonataflow:
+    cpu: "2000m"
+    memory: "4Gi"
+  data_index:
+    cpu: "1000m"
+    memory: "2Gi"
+  postgresql:
+    cpu: "2000m"
+    memory: "4Gi"
+  services:
+    cpu: "500m"
+    memory: "1Gi"

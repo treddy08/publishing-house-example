@@ -1,0 +1,117 @@
+---
+# Main deployment playbook for RHDH Publishing House
+# Deploys all components to an OpenShift cluster
+
+- name: Deploy RHDH Publishing House
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars_files:
+    - inventory/group_vars/all.yml
+    - inventory/group_vars/vault.yml
+
+  pre_tasks:
+    - name: Verify OpenShift connection
+      kubernetes.core.k8s_cluster_info:
+      register: cluster_info
+
+    - name: Display cluster information
+      ansible.builtin.debug:
+        msg: "Deploying to cluster: {{ cluster_info.connection.host }}"
+
+    - name: Create namespace
+      kubernetes.core.k8s:
+        state: present
+        definition:
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: "{{ namespace }}"
+
+  tasks:
+    # Phase 1: Install Operators
+    - name: Install operators
+      ansible.builtin.include_role:
+        name: operators
+      tags:
+        - operators
+        - phase1
+
+    # Phase 2: Deploy Infrastructure
+    - name: Deploy infrastructure
+      ansible.builtin.include_role:
+        name: infrastructure
+      tags:
+        - infrastructure
+        - phase2
+
+    # Phase 3: Deploy Workflows
+    - name: Deploy SonataFlow workflows
+      ansible.builtin.include_role:
+        name: workflows
+      tags:
+        - workflows
+        - phase3
+
+    # Phase 4: Deploy Integration Services
+    - name: Deploy integration services
+      ansible.builtin.include_role:
+        name: services
+      tags:
+        - services
+        - phase4
+
+    # Phase 5: Deploy MCP Skills Server
+    - name: Deploy MCP skills server
+      ansible.builtin.include_role:
+        name: skills
+      when: deploy_skills | default(false)
+      tags:
+        - skills
+        - phase5
+
+    # Phase 6: Deploy RHDH Plugin
+    - name: Deploy RHDH dashboard plugin
+      ansible.builtin.include_role:
+        name: rhdh-plugin
+      tags:
+        - plugin
+        - rhdh
+        - phase6
+
+    # Phase 7: Deploy Monitoring
+    - name: Deploy monitoring stack
+      ansible.builtin.include_role:
+        name: monitoring
+      when: deploy_monitoring | default(true)
+      tags:
+        - monitoring
+        - phase7
+
+  post_tasks:
+    - name: Wait for all deployments to be ready
+      kubernetes.core.k8s_info:
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ namespace }}"
+      register: deployments
+      until: deployments.resources | selectattr('status.readyReplicas', 'defined') | list | length == deployments.resources | length
+      retries: 30
+      delay: 10
+
+    - name: Display deployment summary
+      ansible.builtin.debug:
+        msg:
+          - "========================================="
+          - "RHDH Publishing House Deployment Complete"
+          - "========================================="
+          - "Namespace: {{ namespace }}"
+          - "RHDH URL: https://{{ rhdh_route }}"
+          - "Data Index GraphQL: http://sonataflow-platform-data-index-service.{{ namespace }}.svc/graphql"
+          - "Grafana: http://grafana.{{ namespace }}.svc:3000"
+          - ""
+          - "Next steps:"
+          - "1. Access RHDH: oc port-forward svc/backstage 7007:7007 -n {{ namespace }}"
+          - "2. View workflows: oc get sonataflows -n {{ namespace }}"
+          - "3. Check logs: oc logs -n {{ namespace }} -l app=sonataflow-platform"

@@ -1,0 +1,24 @@
+---
+# Ansible Vault encrypted secrets
+# Encrypt this file with: ansible-vault encrypt vault.yml
+
+# Jira API Token
+vault_jira_token: "your-jira-token-here"
+
+# RCARS API Key
+vault_rcars_api_key: "your-rcars-api-key-here"
+
+# GitHub App Private Key (PEM format, base64 encoded)
+# Get from: GitHub App settings -> Generate private key -> base64 encode the .pem file
+vault_github_private_key: "your-base64-encoded-private-key-here"
+
+# LiteLLM API Keys
+vault_openai_key: "sk-your-openai-key-here"
+vault_anthropic_key: "sk-ant-your-anthropic-key-here"
+
+# Grafana Admin Password
+vault_grafana_password: "changeme"
+
+# PostgreSQL Passwords
+vault_postgres_password: "changeme"
+vault_postgres_replication_password: "changeme"
