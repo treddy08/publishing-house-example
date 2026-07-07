@@ -245,8 +245,87 @@ spec:
               }
             }
 
+    # Step 7: Generate LiteLLM virtual key from workflow
+    - id: generate-litellm-key
+      name: Generate LiteLLM virtual key
+      action: http:backstage:request
+      input:
+        method: POST
+        path: '/api/proxy/litellm/key/generate'
+        headers:
+          Content-Type: 'application/json'
+        body:
+          key_alias: 'publishing-house-${{ parameters.projectName }}'
+          models:
+            - gpt-4
+            - claude-3-5-sonnet-20241022
+          metadata:
+            project: '${{ parameters.projectName }}'
+            workflow_id: '${{ steps["trigger-workflow"].output.id }}'
+            user: '${{ user.entity.metadata.name }}'
+
+    # Step 8: Create catalog-info.yaml in repository
+    - id: create-catalog-info
+      name: Register component in catalog
+      action: github:repo:push
+      input:
+        repoUrl: ${{ parameters.repoOption === 'create_new' and 'github.com?owner=' + parameters.repoOwner + '&repo=' + parameters.projectName or parameters.repoUrl }}
+        branchName: main
+        gitAuthorName: ${{ user.entity.metadata.name }}
+        gitAuthorEmail: ${{ user.entity.spec.profile.email }}
+        commitMessage: 'Add catalog-info.yaml for RHDH catalog'
+        files:
+          - path: catalog-info.yaml
+            content: |
+              apiVersion: backstage.io/v1alpha1
+              kind: Component
+              metadata:
+                name: ${{ parameters.projectName }}
+                title: ${{ parameters.projectName }}
+                description: Publishing House project - ${{ parameters.deploymentMode }}
+                annotations:
+                  backstage.io/techdocs-ref: dir:.
+                  github.com/project-slug: ${{ parameters.repoOption === 'create_new' and parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl | parseRepoUrl }}
+                  publishing-house/workflow-id: '${{ steps["trigger-workflow"].output.id }}'
+                  publishing-house/deployment-mode: '${{ parameters.deploymentMode }}'
+                  publishing-house/litellm-key: '${{ steps["generate-litellm-key"].output.key }}'
+                tags:
+                  - publishing-house
+                  - ${{ parameters.deploymentMode }}
+                links:
+                  - url: https://devspaces.apps.cluster.example.com/#${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
+                    title: Create Workspace
+                    icon: cloud
+                  - url: ${{ '' | rhdh }}/publishing-house/projects/${{ steps['trigger-workflow'].output.id }}
+                    title: View in Publishing House Dashboard
+                    icon: dashboard
+                  - url: ${{ '' | rhdh }}/api/proxy/data-index/graphiql?query={ProcessInstances(where:{id:{equal:"${{ steps['trigger-workflow'].output.id }}"}}){id,state,workflowdata}}
+                    title: View Workflow State (GraphQL)
+                    icon: search
+              spec:
+                type: content
+                lifecycle: experimental
+                owner: ${{ user.entity.metadata.name }}
+                system: publishing-house
+
+    # Step 9: Register catalog entity in RHDH
+    - id: register-catalog
+      name: Register in RHDH catalog
+      action: catalog:register
+      input:
+        repoContentsUrl: ${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName + '/blob/main' or parameters.repoUrl + '/blob/main' }}
+        catalogInfoPath: '/catalog-info.yaml'
+
   output:
     links:
+      - title: View Component in Catalog
+        url: ${{ '' | rhdh }}/catalog/default/component/${{ parameters.projectName }}
+        icon: catalog
+
+      - title: Create DevSpaces Workspace
+        url: https://devspaces.apps.cluster.example.com/#${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
+        icon: cloud
+
       - title: View Project in Dashboard
         url: ${{ '' | rhdh }}/publishing-house/projects/${{ steps['trigger-workflow'].output.id }}
         icon: dashboard
@@ -255,17 +334,17 @@ spec:
         url: ${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
         icon: github
 
-      - title: Open in DevSpaces
-        url: ${{ '' | devspaces }}/create?url=${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
-        icon: code
-
-      - title: Workflow GraphQL
-        url: ${{ '' | rhdh }}/api/proxy/data-index/graphiql?query={ProcessInstances(where:{id:{equal:"${{ steps['trigger-workflow'].output.id }}"}}){id,state,workflowdata}}
-        icon: search
-
     text:
       - title: Workflow ID
         content: ${{ steps['trigger-workflow'].output.id }}
+
+      - title: LiteLLM Virtual Key
+        content: |
+          Your project has been assigned a LiteLLM virtual key for AI model access:
+
+          **Key**: `${{ steps['generate-litellm-key'].output.key }}`
+
+          This key is also stored in the catalog entity annotations and will be available in your DevSpaces workspace.
 
       - title: Current Phase
         content: 'intake (waiting for you to run the intake skill)'
@@ -275,15 +354,17 @@ spec:
           **Your Publishing House project has been created!**
 
           **Workflow Instance ID**: `${{ steps['trigger-workflow'].output.id }}`
+          **Catalog Entity**: [View in Catalog](${{ '' | rhdh }}/catalog/default/component/${{ parameters.projectName }})
 
           **Next steps**:
 
-          1. **Open DevSpaces**: Click the "Open in DevSpaces" link above
-          2. **Run Intake Skill**:
+          1. **Create DevSpaces Workspace**: Click "Create DevSpaces Workspace" link above
+          2. **In DevSpaces**, run the Intake Skill:
              ```bash
              export WORKFLOW_ID=${{ steps['trigger-workflow'].output.id }}
+             export LITELLM_API_KEY=${{ steps['generate-litellm-key'].output.key }}
              /rhdp-publishing-house:intake
              ```
           3. **Monitor Progress**: View your project in the Publishing House dashboard
 
-          The workflow is now in the **intake** phase, waiting for you to define your content specification through an interactive conversation with Claude Code.
+          The workflow is now in the **intake** phase. Your catalog entity has been registered with a link to create your workspace.
