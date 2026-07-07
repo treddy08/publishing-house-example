@@ -1,0 +1,289 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: publishing-house-project
+  title: Publishing House Project
+  description: Create a new RHDP Publishing House content project
+  tags:
+    - publishing-house
+    - content
+    - workshop
+    - demo
+spec:
+  owner: rhdp-team
+  type: service
+
+  parameters:
+    - title: Project Information
+      required:
+        - projectName
+        - deploymentMode
+      properties:
+        projectName:
+          title: Project Name
+          type: string
+          description: Name of your content project (only lowercase letters, numbers, and hyphens)
+          pattern: '^[a-z0-9-]+$'
+          ui:autofocus: true
+          ui:help: 'Example: openshift-ai-workshop'
+          ui:placeholder: 'my-workshop-name'
+
+        deploymentMode:
+          title: Deployment Mode
+          type: string
+          description: How will this content be deployed?
+          default: rhdp_published
+          enum:
+            - rhdp_published
+            - self_published
+            - express
+          enumNames:
+            - 'RHDP Published (Full automation with AgnosticV catalog)'
+            - 'Self Published (Git only, no automation)'
+            - 'Express (Minimal, quick demo)'
+
+    - title: GitHub Repository
+      required:
+        - repoOption
+      properties:
+        repoOption:
+          title: Repository Setup
+          type: string
+          description: Do you already have a GitHub repository or should we create one?
+          default: create_new
+          enum:
+            - create_new
+            - use_existing
+          enumNames:
+            - 'Create new repository'
+            - 'Use existing repository'
+
+        repoUrl:
+          title: Existing Repository URL
+          type: string
+          description: Full URL of your existing GitHub repository
+          ui:help: 'Example: https://github.com/rhpds/my-workshop'
+          ui:placeholder: 'https://github.com/rhpds/my-workshop'
+          pattern: '^https://github\.com/[a-zA-Z0-9-]+/[a-zA-Z0-9-]+$'
+          dependencies:
+            repoOption:
+              oneOf:
+                - properties:
+                    repoOption:
+                      enum:
+                        - use_existing
+
+        repoOwner:
+          title: Repository Owner
+          type: string
+          description: GitHub organization or user
+          default: rhpds
+          enum:
+            - rhpds
+            - treddy08
+          dependencies:
+            repoOption:
+              oneOf:
+                - properties:
+                    repoOption:
+                      enum:
+                        - create_new
+
+        repoVisibility:
+          title: Repository Visibility
+          type: string
+          description: Should the repository be public or private?
+          default: public
+          enum:
+            - public
+            - private
+          dependencies:
+            repoOption:
+              oneOf:
+                - properties:
+                    repoOption:
+                      enum:
+                        - create_new
+
+    - title: Jira Configuration
+      properties:
+        jiraInitiativeKey:
+          title: Jira Initiative Key (Optional)
+          type: string
+          description: Existing Jira initiative to link this project to
+          ui:help: 'Example: RHDPCD-100'
+          ui:placeholder: 'RHDPCD-XXX'
+
+  steps:
+    # Step 1: Determine repository URL
+    - id: set-repo-url-new
+      name: Set repository URL for new repo
+      if: ${{ parameters.repoOption === 'create_new' }}
+      action: debug:log
+      input:
+        message: 'Creating new repository: ${{ parameters.repoOwner }}/${{ parameters.projectName }}'
+
+    - id: set-repo-url-existing
+      name: Set repository URL for existing repo
+      if: ${{ parameters.repoOption === 'use_existing' }}
+      action: debug:log
+      input:
+        message: 'Using existing repository: ${{ parameters.repoUrl }}'
+
+    # Step 2: Create GitHub repository (if needed)
+    - id: create-repo
+      name: Create GitHub Repository
+      if: ${{ parameters.repoOption === 'create_new' }}
+      action: github:repo:create
+      input:
+        repoUrl: github.com?owner=${{ parameters.repoOwner }}&repo=${{ parameters.projectName }}
+        description: 'RHDP Publishing House project: ${{ parameters.projectName }}'
+        defaultBranch: main
+        deleteBranchOnMerge: true
+        gitAuthorName: ${{ user.entity.metadata.name }}
+        gitAuthorEmail: ${{ user.entity.spec.profile.email }}
+        allowMergeCommit: true
+        allowSquashMerge: true
+        allowRebaseMerge: false
+        visibility: ${{ parameters.repoVisibility }}
+
+    # Step 3: Create initial README in repository
+    - id: create-readme
+      name: Create initial README
+      if: ${{ parameters.repoOption === 'create_new' }}
+      action: github:repo:push
+      input:
+        repoUrl: github.com?owner=${{ parameters.repoOwner }}&repo=${{ parameters.projectName }}
+        branchName: main
+        gitAuthorName: ${{ user.entity.metadata.name }}
+        gitAuthorEmail: ${{ user.entity.spec.profile.email }}
+        commitMessage: 'Initial commit: Publishing House project'
+        files:
+          - path: README.md
+            content: |
+              # ${{ parameters.projectName }}
+
+              **RHDP Publishing House Project**
+
+              This project was created via the Publishing House Software Template.
+
+              ## Project Details
+
+              - **Deployment Mode**: ${{ parameters.deploymentMode }}
+              - **Created By**: ${{ user.entity.metadata.name }}
+              - **Created At**: ${{ '' | now }}
+
+              ## Workflow
+
+              This project is managed through the Publishing House 12-phase lifecycle:
+
+              1. **Intake** - Project onboarding (in progress)
+              2. **Vetting** - Content overlap check
+              3. **Spec Refinement** - Quality improvement
+              4. **Approval** - Manager review
+              5. **Writing** - Content generation
+              6. **Automation** - Infrastructure catalog creation
+              7. **Editing** - Content review
+              8. **Code Review** - Automated checks
+              9. **Security Review** - Vulnerability scanning
+              10. **E2E Testing** - End-to-end validation
+              11. **Final Review** - Quality gate
+              12. **Ready for Publishing** - Deployment ready
+
+              ## Next Steps
+
+              1. Navigate to the Publishing House dashboard in RHDH
+              2. Find your project: **${{ parameters.projectName }}**
+              3. Run the intake skill in DevSpaces to define your content specification
+
+              ## Links
+
+              - **RHDH Dashboard**: [View Project](${{ '' | rhdh }}/publishing-house/projects/${{ steps['trigger-workflow'].output.workflowId }})
+              - **GitHub Repository**: https://github.com/${{ parameters.repoOwner }}/${{ parameters.projectName }}
+              - **Jira Initiative**: ${{ parameters.jiraInitiativeKey or 'TBD' }}
+
+    # Step 4: Trigger SonataFlow workflow
+    - id: trigger-workflow
+      name: Start Publishing House Workflow
+      action: http:backstage:request
+      input:
+        method: POST
+        path: '/api/proxy/sonataflow/publishing-house-main'
+        headers:
+          Content-Type: 'application/json'
+        body:
+          projectName: ${{ parameters.projectName }}
+          deploymentMode: ${{ parameters.deploymentMode }}
+          githubRepo: ${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
+          jiraInitiativeKey: ${{ parameters.jiraInitiativeKey }}
+          user: ${{ user.entity.metadata.name }}
+          userEmail: ${{ user.entity.spec.profile.email }}
+
+    # Step 5: Wait for workflow to initialize
+    - id: wait-for-init
+      name: Wait for workflow initialization
+      action: debug:wait
+      input:
+        seconds: 3
+
+    # Step 6: Query workflow state
+    - id: get-workflow-state
+      name: Get workflow instance state
+      action: http:backstage:request
+      input:
+        method: POST
+        path: '/api/proxy/data-index/graphql'
+        headers:
+          Content-Type: 'application/json'
+        body:
+          query: |
+            query {
+              ProcessInstances(where: {id: {equal: "${{ steps['trigger-workflow'].output.id }}"}}) {
+                id
+                state
+                workflowdata
+              }
+            }
+
+  output:
+    links:
+      - title: View Project in Dashboard
+        url: ${{ '' | rhdh }}/publishing-house/projects/${{ steps['trigger-workflow'].output.id }}
+        icon: dashboard
+
+      - title: GitHub Repository
+        url: ${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
+        icon: github
+
+      - title: Open in DevSpaces
+        url: ${{ '' | devspaces }}/create?url=${{ parameters.repoOption === 'create_new' and 'https://github.com/' + parameters.repoOwner + '/' + parameters.projectName or parameters.repoUrl }}
+        icon: code
+
+      - title: Workflow GraphQL
+        url: ${{ '' | rhdh }}/api/proxy/data-index/graphiql?query={ProcessInstances(where:{id:{equal:"${{ steps['trigger-workflow'].output.id }}"}}){id,state,workflowdata}}
+        icon: search
+
+    text:
+      - title: Workflow ID
+        content: ${{ steps['trigger-workflow'].output.id }}
+
+      - title: Current Phase
+        content: 'intake (waiting for you to run the intake skill)'
+
+      - title: Next Steps
+        content: |
+          **Your Publishing House project has been created!**
+
+          **Workflow Instance ID**: `${{ steps['trigger-workflow'].output.id }}`
+
+          **Next steps**:
+
+          1. **Open DevSpaces**: Click the "Open in DevSpaces" link above
+          2. **Run Intake Skill**:
+             ```bash
+             export WORKFLOW_ID=${{ steps['trigger-workflow'].output.id }}
+             /rhdp-publishing-house:intake
+             ```
+          3. **Monitor Progress**: View your project in the Publishing House dashboard
+
+          The workflow is now in the **intake** phase, waiting for you to define your content specification through an interactive conversation with Claude Code.
